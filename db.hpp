@@ -2,6 +2,63 @@
 #define PACKAGE_VERSION "0.3.0"
 #include "common.hpp"
 #include <cctype>
+#include <filesystem>
+#include "files.hpp"
+
+// 大量の結果をランタイムの二次元配列に変換せず、一行ずつUTF-8で出力する。
+class Csv {
+    string target,temp;
+    FILE* stream=nullptr;
+    bool first=true;
+public:
+    explicit Csv(const string& path):target(path),
+        temp((std::filesystem::u8path(path).parent_path()/".hajimu-csv-XXXXXX").u8string()){
+        int fd=createTemp(temp);
+        check(fd>=0,"CSV一時ファイル作成失敗");
+        stream=fdopen(fd,"wb");
+        if(!stream){
+            close(fd);
+            removeTemp(temp);
+            throw runtime_error("CSVファイルを開けません");
+        }
+    }
+    Csv(const Csv&)=delete;
+    ~Csv(){
+        if(stream) fclose(stream);
+        if(!temp.empty()) removeTemp(temp);
+    }
+    void field(const char* data){
+        if(!first) fputc(',',stream);
+        first=false;
+        if(!data) return;
+        fputc('"',stream);
+        while(*data){
+            if(*data=='"') fputc('"',stream);
+            fputc((unsigned char)*data++,stream);
+        }
+        fputc('"',stream);
+    }
+    void endRow(){
+        first=true;
+        fputs("\r\n",stream);
+        if(ferror(stream)) throw runtime_error("CSV書き込み失敗");
+    }
+    void finish(){
+        check(fflush(stream)==0 && syncTemp(fileno(stream))==0,"CSV同期失敗");
+        int rc=fclose(stream);
+        stream=nullptr;
+        check(rc==0 && publishTemp(temp,target,true),"CSV置換失敗");
+        temp.clear();
+    }
+};
+static string selectOnly(Args a){
+    string sql=str(a[1]),verb;
+    istringstream input(sql);
+    input>>verb;
+    for(char& c:verb) c=char(toupper((unsigned char)c));
+    check(verb=="SELECT" && sql.find(';')==string::npos,"セミコロンなしのSELECTを指定してください");
+    return sql;
+}
 
 static string bytesOf(const Value& value){
     string data;
@@ -71,17 +128,13 @@ static string querySql(int argc,Args a){
     string sql=str(a[1]);
     if(argc==3) return sql;
     int limit=integer(a[3],1,10000),offset=integer(a[4]);
-    string verb;
-    istringstream input(sql);
-    input>>verb;
-    for(char& c:verb) c=char(toupper((unsigned char)c));
-    check(verb=="SELECT" && sql.find(';')==string::npos,"ページ取得は末尾のセミコロンなしのSELECTを指定してください");
-    return "SELECT * FROM ("+sql+"\n) AS hj_page LIMIT "+to_string(limit)+" OFFSET "+to_string(offset);
+    return "SELECT * FROM ("+selectOnly(a)+"\n) AS hj_page LIMIT "+to_string(limit)+" OFFSET "+to_string(offset);
 }
 
 #define DB_COMMAND(name,sql) static Value name(int,Args a){return transaction(dbs.get(a[0]).get(),sql);}
 #define DB_TRANSACTIONS DB_COMMAND(beginTx,"BEGIN") DB_COMMAND(commitTx,"COMMIT") DB_COMMAND(rollbackTx,"ROLLBACK")
 #define DB_API \
+    API("CSV出力","export_csv",exportCsv,4), \
     API("開始","begin",beginTx,1),API("確定","commit",commitTx,1),API("取消","rollback",rollbackTx,1), \
     API("ページ取得","page",query<false>,5),API("詳細ページ","page_info",query<true>,5), \
     API("実行","query",query<false>,3),API("詳細実行","query_info",query<true>,3), \

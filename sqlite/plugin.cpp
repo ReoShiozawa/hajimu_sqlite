@@ -116,6 +116,33 @@ template<bool info> static Value query(int argc,Args a){
     }
     return info?resultInfo(names,out,before==sqlite3_total_changes(db)?0:sqlite3_changes(db)):out;
 }
+static Value exportCsv(int,Args a){
+    auto db=dbs.get(a[0]).get();
+    auto stmt=prepare(db,selectOnly(a));
+    auto s=stmt.get();
+    bindRow(s,a[2]);
+    Csv file(str(a[3]));
+    int cols=sqlite3_column_count(s);
+    for(int i=0;i<cols;i++) file.field(sqlite3_column_name(s,i));
+    file.endRow();
+    double count=0;
+    int rc;
+    while((rc=sqlite3_step(s))==SQLITE_ROW){
+        for(int i=0;i<cols;i++){
+            int type=sqlite3_column_type(s,i);
+            if(type==SQLITE_BLOB) throw runtime_error("CSVではhex()を使用してください");
+            auto p=(const char*)sqlite3_column_text(s,i);
+            if(type!=SQLITE_NULL && (!p || strlen(p)!=size_t(sqlite3_column_bytes(s,i))))
+                throw runtime_error("CSVに変換できない値です");
+            file.field(p);
+        }
+        file.endRow();
+        count++;
+    }
+    check(rc==SQLITE_DONE,sqlite3_errmsg(db));
+    file.finish();
+    return hajimu_number(count);
+}
 static Value many(int,Args a){
     auto db=dbs.get(a[0]).get();
     auto stmt=prepare(db,str(a[1]));

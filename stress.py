@@ -40,6 +40,7 @@ else:
 var d = P["{connect}"]("{uri}")
 P["query"](d, "CREATE TEMP TABLE t (id integer primary key)", [])
 P["query"](d, "{fill}", [])
+print(P["CSV出力"](d, "SELECT id FROM t ORDER BY id", [], "rows.csv"))
 var pos = 0
 var count = 0
 while count < {rounds*100}:
@@ -58,7 +59,7 @@ P["page"](d, "SELECT id FROM t", [], 10001, 0)
 print(P["last_error"]() != "")
 print(P["close"](d))
 """
-    expected = [str(i+j) for i in range(0,100000,1000) for j in (1,1000)] * rounds + ["100000","真","真"]
+    expected = ["100000"] + [str(i+j) for i in range(0,100000,1000) for j in (1,1000)] * rounds + ["100000","真","真"]
 
 if package=="sqlite":
     code += """
@@ -75,4 +76,11 @@ with tempfile.TemporaryDirectory() as tmp:
     result=subprocess.run([exe,path],cwd=tmp,capture_output=True,encoding="utf-8",timeout=900)
     if result.returncode or result.stdout.splitlines()!=expected:
         raise RuntimeError((result.returncode,result.stdout[:300],result.stderr[:800]))
+    if package != "image":
+        import csv
+        with (pathlib.Path(tmp)/"rows.csv").open(newline="") as fh:
+            rows=csv.reader(fh)
+            assert next(rows)==["id"]
+            assert all(next(rows)==[str(i)] for i in range(1,100001))
+            assert next(rows,None) is None
     print(package,rounds,"rounds",round(time.monotonic()-start,2),"sec")
