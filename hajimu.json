@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "name": "hajimu_sqlite",
+  "version": "0.3.0",
+  "description": "SQLiteの接続・SQL実行",
+  "author": "HajimuProject開発チーム",
+  "language": "C++17",
+  "entry": "hajimu_sqlite.hjp",
+  "platforms": [
+    "macos",
+    "linux",
+    "windows"
+  ],
+  "dependencies": {},
+  "build": "make",
+  "repository": "https://github.com/ReoShiozawa/hajimu_sqlite"
+}
