@@ -1,8 +1,6 @@
 #pragma once
 #include <unistd.h>
 #ifdef _WIN32
-#define NOMINMAX
-#include <windows.h>
 #include <io.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -18,7 +16,7 @@ static bool publishTemp(const string& name,const string& path,bool replace){
     return MoveFileExW(std::filesystem::u8path(name).c_str(),std::filesystem::u8path(path).c_str(),
                        MOVEFILE_WRITE_THROUGH|(replace?MOVEFILE_REPLACE_EXISTING:0));
 }
-static int syncTemp(int fd){return _commit(fd);}
+[[maybe_unused]] static int syncTemp(int fd){return _commit(fd);}
 #else
 static int createTemp(string& name){return mkstemp(name.data());}
 static void removeTemp(const string& name){unlink(name.c_str());}

@@ -60,6 +60,14 @@ print(P["close"](d))
 """
     expected = [str(i+j) for i in range(0,100000,1000) for j in (1,1000)] * rounds + ["100000","真","真"]
 
+if package=="sqlite":
+    code += """
+var src = P["open"]("test.db")
+print(P["backup"](src, "copy.db"))
+print(P["close"](src))
+"""
+    expected += ["真","真"]
+
 with tempfile.TemporaryDirectory() as tmp:
     path=pathlib.Path(tmp)/"load.jp"
     path.write_text(f'取り込む "{plugin.as_posix()}" として P\n'+code,encoding="utf-8")

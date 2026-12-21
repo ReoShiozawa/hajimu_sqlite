@@ -14,6 +14,13 @@ HAJIMU_PLUGIN_ABI_EXPORT()
 #include <fstream>
 #include <algorithm>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 using namespace std;
 using Args = const Value*;
 static thread_local string errorText;

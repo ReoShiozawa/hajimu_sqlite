@@ -1,6 +1,7 @@
 #include "db.hpp"
 #include <sqlite3.h>
 #include <variant>
+#include <filesystem>
 #include "files.hpp"
 
 static Handles<shared_ptr<sqlite3>> dbs;
@@ -136,7 +137,7 @@ static Value backupDb(int,Args a){
     auto source=dbs.get(a[0]).get();
     check(!inTransaction(source),"バックアップ前にトランザクションを終了してください");
     string path=str(a[1]);
-    string temp=path.substr(0,path.find_last_of('/')+1)+".hajimu-db-XXXXXX";
+    string temp=(std::filesystem::u8path(path).parent_path()/".hajimu-db-XXXXXX").u8string();
     int fd=createTemp(temp);
     check(fd>=0,"一時ファイルを作成できません");
     close(fd);
