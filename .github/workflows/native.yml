@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 20
     env:
       PKG: sqlite
-      BASE: https://github.com/ReoShiozawa/hajimu/releases/download/v1.5.1
+      BASE: https://github.com/ReoShiozawa/hajimu/releases/download/v1.5.2
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,7 +22,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y libsqlite3-dev
           curl -fsSL "$BASE/nihongo-linux-x64" -o nihongo
-          echo '346ea1f21ff4e5869b14d7b366caf412ce6fc9bf3cc1e63e525c14fe48f07d2f  nihongo' | sha256sum -c
+          echo 'ee15e1241940a28ab4dc84fb95015e1bb927b2450f43d6719fe491301a86d55d  nihongo' | sha256sum -c
           chmod +x nihongo
           make
           ldd hajimu_*.hjp
@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL "$BASE/hajimu-windows-x64.zip" -o runtime.zip
-          echo '02551683cf2f988df837e8af6ff57b843be6c4c08ceab3b8e79f21aef6230963  runtime.zip' | sha256sum -c
+          echo '6aa1e6e4e53716d421fef260262fcc25c04084a557b63aeda0f10dafcbf7f9e5  runtime.zip' | sha256sum -c
           unzip -q runtime.zip -d runtime
           make
           objdump -p hajimu_*.hjp | grep 'DLL Name'
@@ -54,6 +54,7 @@ jobs:
             pg_ctl -D db -o "-p $PGPORT -h 127.0.0.1" -w start
             trap 'pg_ctl -D db -m fast stop' EXIT
           fi
+          if [ "$PKG" = python ]; then export PYTHONHOME="$(cygpath -w /ucrt64)"; fi
           python stress.py "$PKG" runtime/hajimu.exe
       - uses: actions/upload-artifact@v4
         with:

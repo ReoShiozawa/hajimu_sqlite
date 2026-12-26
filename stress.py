@@ -69,6 +69,41 @@ print(P["close"](src))
 """
     expected += ["真","真"]
 
+# 返却値を変数に保持したまま別の呼び出しを行い、解放後も内容が壊れないかを検査する。
+if package=="image":
+    code += """
+var pic = P["create"](16, 16, "red")
+var idx = 0
+while idx < 500:
+    var channels = P["pixel"](pic, 1, 1)
+    P["pixel"](pic, 20, 0)
+    var message = P["last_error"]()
+    P["size"](pic)
+    print(message != "")
+    print(channels[0])
+    idx += 1
+end
+P["close"](pic)
+"""
+    expected += ["真","255"]*500
+else:
+    code += f"""
+var conn = P["{connect}"]("{uri}")
+var idx = 0
+while idx < 500:
+    var table_result = P["query_info"](conn, "SELECT CAST({bind} AS TEXT) AS col1, NULL AS col2", ["日本語"])
+    P["query"](conn, "SELECT * FROM hj_missing_table", [])
+    var message = P["last_error"]()
+    P["query"](conn, "SELECT 1", [])
+    print(message != "")
+    print(table_result[0][0])
+    print(table_result[1][0][0])
+    idx += 1
+end
+P["close"](conn)
+"""
+    expected += ["真","col1","日本語"]*500
+
 with tempfile.TemporaryDirectory() as tmp:
     path=pathlib.Path(tmp)/"load.jp"
     path.write_text(f'取り込む "{plugin.as_posix()}" として P\n'+code,encoding="utf-8")
