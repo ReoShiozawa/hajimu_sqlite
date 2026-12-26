@@ -1,0 +1,5 @@
+取り込む "hajimu_sqlite" として P
+変数 db = P["開く"](":memory:")
+変数 rows = P["実行"](db, "SELECT ? + ?", [20, 22])
+表示(rows[0][0])
+P["閉じる"](db)

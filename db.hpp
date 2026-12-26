@@ -1,5 +1,5 @@
 #pragma once
-#define PACKAGE_VERSION "0.3.1"
+#define PACKAGE_VERSION "0.3.2"
 #include "common.hpp"
 #include <cctype>
 #include <filesystem>
