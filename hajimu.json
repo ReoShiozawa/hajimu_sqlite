@@ -4,6 +4,7 @@
   "version": "0.3.2",
   "description": "SQLiteの接続・SQL実行",
   "author": "HajimuProject開発チーム",
+  "license": "MIT",
   "language": "C++17",
   "entry": "hajimu_sqlite.hjp",
   "platforms": [

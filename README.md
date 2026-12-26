@@ -79,3 +79,7 @@ python3 stress.py sqlite /path/to/nihongo
 
 修正PRには、変更前に失敗して変更後に成功する最小の例を添えてください。[不具合報告](https://github.com/ReoShiozawa/hajimu_sqlite/issues/new)にはOS、はじむとパッケージの版、期待結果、実際の出力を記載し、認証情報や個人データは除いてください。
 
+## ライセンス
+[MIT License](LICENSE) © 2026 Reo Shiozawa。
+[第三者の権利表示と再配布条件](THIRD_PARTY_NOTICES.txt)も参照してください。
+
