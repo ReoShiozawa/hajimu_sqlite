@@ -1,4 +1,4 @@
-# hajimu_sqlite 0.3.0
+# hajimu_sqlite 0.3.1
 
 SQLiteの接続・SQL実行
 
@@ -15,7 +15,7 @@ macOS: macOS SQLite3。依存ライブラリは実行時も必要です。
 ## API
 
 
-- CSV出力/export_csv(db, sql, params, path) はSELECTの結果をUTF-8 CSVに逐次保存し、ヘッダーを除く行数を返す。NULLは引用符なしの空欄。SQLiteのBLOBはhex()で変換する。既存ファイルを置換するため、出力先にDB本体や他の重要ファイルを指定しない。表計算ソフトで数式として解釈されうる入力は事前に処理する。
+- CSV出力/export_csv(db, sql, params, path) はSELECTの結果をUTF-8 CSVに逐次保存し、ヘッダーを除く行数を返す。NULLは引用符なしの空欄。SQLiteのBLOBはhex()で変換する。このパッケージで開いているDB（ATTACHしたDBを含む）とそのジャーナルは出力先にできない。それ以外の既存ファイルは置換するため、出力先は専用のCSVファイルにする。表計算ソフトで数式として解釈されうる入力は事前に処理する。
 - v1.5.1の実行系では配列を何万回も返すループでメモリ使用量が増える場合がある。大量出力にはCSV出力を使い、集計にはSQL側のGROUP BY等を推奨。
 
 - ページ取得/page(db, sql, params, 件数, オフセット) と 詳細ページ/page_info(...) は SELECT の取得範囲をDB側で制限する。件数は1〜10000、オフセットは0始まり。末尾にセミコロンを付けない。一意なORDER BYを指定すること。巨大な表では WHERE id > ? ORDER BY id とオフセット0で前回最後のIDから読み進める。複数ページで一貫した結果が必要なら適切な分離レベルのトランザクションを使用する。

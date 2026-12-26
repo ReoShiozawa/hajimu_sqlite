@@ -64,10 +64,23 @@ print(P["close"](d))
 if package=="sqlite":
     code += """
 var src = P["open"]("test.db")
+P["query"](src, "CREATE TABLE marker (value TEXT)", [])
+P["query"](src, "INSERT INTO marker VALUES (?)", ["保存"])
+var another = P["open"]("other.db")
+P["query"](src, "ATTACH DATABASE ? AS extra", ["attached.db"])
+P["export_csv"](src, "SELECT 1", [], "./test.db")
+print(P["last_error"]() != "")
+P["export_csv"](src, "SELECT 1", [], "test.db-wal")
+print(P["last_error"]() != "")
+P["export_csv"](src, "SELECT 1", [], "other.db")
+print(P["last_error"]() != "")
+P["export_csv"](src, "SELECT 1", [], "attached.db")
+print(P["last_error"]() != "")
+P["close"](another)
 print(P["backup"](src, "copy.db"))
 print(P["close"](src))
 """
-    expected += ["真","真"]
+    expected += ["真"]*6
 
 # 返却値を変数に保持したまま別の呼び出しを行い、解放後も内容が壊れないかを検査する。
 if package=="image":

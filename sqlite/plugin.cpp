@@ -116,12 +116,40 @@ template<bool info> static Value query(int argc,Args a){
     }
     return info?resultInfo(names,out,before==sqlite3_total_changes(db)?0:sqlite3_changes(db)):out;
 }
+// Publishing a CSV uses atomic replacement. Never replace a database this
+// plugin currently has open, including attached DBs and their journal files.
+static bool sameFileOrName(const std::filesystem::path& a,const std::filesystem::path& b){
+    namespace fs=std::filesystem;
+    std::error_code ec;
+    if(fs::equivalent(a,b,ec)) return true; // also covers hard links
+    return fs::weakly_canonical(fs::absolute(a))==fs::weakly_canonical(fs::absolute(b));
+}
+static void protectOpenDatabases(const string& output){
+    namespace fs=std::filesystem;
+    auto dest=fs::u8path(output);
+    for(const auto& entry:dbs.objects){
+        auto db=entry.second.get();
+        auto list=prepare(db,"PRAGMA database_list");
+        int rc;
+        while((rc=sqlite3_step(list.get()))==SQLITE_ROW){
+            const char* filename=(const char*)sqlite3_column_text(list.get(),2);
+            if(!filename || !*filename) continue; // memory or temp
+            for(const char* suffix:{"","-journal","-wal","-shm"}){
+                check(!sameFileOrName(dest,fs::u8path(string(filename)+suffix)),
+                      "CSV保存先は開いているDB・ジャーナル以外を指定してください");
+            }
+        }
+        check(rc==SQLITE_DONE,sqlite3_errmsg(db));
+    }
+}
 static Value exportCsv(int,Args a){
     auto db=dbs.get(a[0]).get();
     auto stmt=prepare(db,selectOnly(a));
     auto s=stmt.get();
     bindRow(s,a[2]);
-    Csv file(str(a[3]));
+    auto path=str(a[3]);
+    protectOpenDatabases(path);
+    Csv file(path);
     int cols=sqlite3_column_count(s);
     for(int i=0;i<cols;i++) file.field(sqlite3_column_name(s,i));
     file.endRow();
