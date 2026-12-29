@@ -1,6 +1,6 @@
 # hajimu_sqlite
 
-SQLite for Hajimu · [v0.3.2](https://github.com/ReoShiozawa/hajimu_sqlite/releases/tag/v0.3.2) · [API](#api) · [技術資料](docs/usage.md) · [変更履歴](CHANGELOG.md)
+SQLite for Hajimu · [v0.4.0](https://github.com/ReoShiozawa/hajimu_sqlite/releases/tag/v0.4.0) · [API](#api) · [技術資料](docs/usage.md) · [変更履歴](CHANGELOG.md)
 
 ファイルひとつでデータを保存できます。まずはメモリ上のデータベースで、値をSQLに直接埋め込まずに問い合わせてみます。
 
@@ -64,17 +64,32 @@ P["閉じる"](db)
 | `一括実行` | `execute_many(db, sql, rows)` |
 | `待機時間` | `timeout(db, ms)` |
 | `閉じる` | `close(db)` |
+| `移行版` | `migration_version(db)` |
+| `移行` | `migrate(db, version, statements)` |
+| `実行時間制限` | `query_timeout(db, ms)` |
+| `列名` | `columns(db, sql, params)` |
+| `カーソル` | `cursor(db, sql, params)` |
+| `カーソル列名` | `cursor_columns(cursor)` |
+| `行取得` | `fetch(cursor, count)` |
+| `カーソルを閉じる` | `close_cursor(cursor)` |
+| `取引中` | `in_transaction(db)` |
+| `保存点` | `savepoint(db, name)` |
+| `保存点に戻す` | `rollback_to(db, name)` |
+| `保存点解放` | `release_savepoint(db, name)` |
+| `エラー種別` | `error_kind()` |
+| `エラーコード` | `error_code()` |
 | `エラー` | `last_error()` |
 
 失敗時は次の操作の前に `P["エラー"]()` を確認してください。通常の戻り値が偽、空配列、0の場合と区別できます。制限とデータ形式は[技術資料](docs/usage.md)を参照してください。
+
+追加 API（未公開）はソースビルド用です。 [Migrations and deadlines / 版管理と実行時間制限](docs/usage.md)
 
 ## 開発とテスト
 
 C++17、make、Python 3を使います。リポジトリ直下で実行してください。
 
 ```sh
-make
-python3 stress.py sqlite /path/to/nihongo
+make test HAJIMU=/path/to/nihongo
 ```
 
 修正PRには、変更前に失敗して変更後に成功する最小の例を添えてください。[不具合報告](https://github.com/ReoShiozawa/hajimu_sqlite/issues/new)にはOS、はじむとパッケージの版、期待結果、実際の出力を記載し、認証情報や個人データは除いてください。

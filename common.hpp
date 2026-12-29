@@ -24,6 +24,12 @@ HAJIMU_PLUGIN_ABI_EXPORT()
 using namespace std;
 using Args = const Value*;
 static thread_local string errorText;
+static thread_local string errorKind,errorCode;
+[[noreturn]] static void fail(string kind,string message,string code=""){
+    errorKind=std::move(kind);
+    errorCode=std::move(code);
+    throw runtime_error(message);
+}
 static void check(bool ok, string message) {
     if (!ok) throw runtime_error(message);
 }
@@ -125,20 +131,35 @@ template<class T> struct Handles {
     }
     T& get(const Value& v){
         auto it=objects.find(integer(v));
-        check(it!=objects.end(),"無効なハンドルです");
+        if(it==objects.end()) fail("handle","無効なハンドルです");
         return it->second;
     }
     Value close(const Value& v){
-        check(objects.erase(integer(v))==1,"無効なハンドルです");
+        if(!objects.erase(integer(v))) fail("handle","無効なハンドルです");
         return hajimu_bool(true);
     }
 };
 static Value lastError(int,Value*) {return textValue(errorText);}
+// 情報を読むだけで直前のエラーを消さないよう、safe を経由せず登録する。
+static Value errorInfo(int,Value*){
+    auto result=hajimu_array();
+    if(errorText.empty()) return result;
+    hajimu_array_push(&result,textValue("hajimu_sqlite"));
+    hajimu_array_push(&result,textValue(errorKind.empty()?"operation":errorKind));
+    hajimu_array_push(&result,textValue(errorCode));
+    hajimu_array_push(&result,textValue(errorText));
+    return result;
+}
+static Value lastKind(int,Value*) {return textValue(errorKind);}
+static Value lastCode(int,Value*) {return textValue(errorCode);}
 template<Value(*fn)(int,Args)> static Value safe(int n,Value* a){
     errorText.clear();
+    errorKind.clear();
+    errorCode.clear();
     try {return fn(n,a);}
     catch(const exception& e){errorText=e.what();}
     catch(...){errorText="処理失敗";}
+    if(errorKind.empty()) errorKind="argument";
     return hajimu_null();
 }
 #define API(j,e,f,n) {j,safe<f>,n,n},{e,safe<f>,n,n}
@@ -147,7 +168,10 @@ template<Value(*fn)(int,Args)> static Value safe(int n,Value* a){
 #endif
 #define PLUGIN(name,...) \
 extern "C" HAJIMU_PLUGIN_EXPORT HajimuPluginInfo* hajimu_plugin_init(){ \
-    static HajimuPluginFunc funcs[]={__VA_ARGS__,{"エラー",lastError,0,0},{"last_error",lastError,0,0}}; \
+    static HajimuPluginFunc funcs[]={__VA_ARGS__,{"エラー情報",errorInfo,0,0},{"error_info",errorInfo,0,0}, \
+        {"エラー",lastError,0,0},{"last_error",lastError,0,0}, \
+        {"エラー種別",lastKind,0,0},{"error_kind",lastKind,0,0}, \
+        {"エラーコード",lastCode,0,0},{"error_code",lastCode,0,0}}; \
     static HajimuPluginInfo info={name,PACKAGE_VERSION,"HajimuProject",name,funcs,int(sizeof(funcs)/sizeof(*funcs))}; \
     return &info; \
 } \

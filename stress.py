@@ -53,13 +53,23 @@ while count < {rounds*100}:
     end
     count += 1
 end
+var streamRows = P["cursor"](d, "SELECT id FROM t ORDER BY id", [])
+var streamCount = 0
+while streamCount < 100:
+    var chunk = P["fetch"](streamRows, 1000)
+    print(chunk[0][0])
+    print(chunk[999][0])
+    streamCount += 1
+end
+print(len(P["fetch"](streamRows, 1000)))
+print(P["close_cursor"](streamRows))
 var tailRows = P["page"](d, "SELECT id FROM t ORDER BY id", [], 1, 99999)
 print(tailRows[0][0])
 P["page"](d, "SELECT id FROM t", [], 10001, 0)
 print(P["last_error"]() != "")
 print(P["close"](d))
 """
-    expected = ["100000"] + [str(i+j) for i in range(0,100000,1000) for j in (1,1000)] * rounds + ["100000","真","真"]
+    expected = ["100000"] + [str(i+j) for i in range(0,100000,1000) for j in (1,1000)] * (rounds + 1) + ["0","真","100000","真","真"]
 
 if package=="sqlite":
     code += """

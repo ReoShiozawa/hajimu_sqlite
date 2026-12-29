@@ -1,5 +1,9 @@
 # hajimu_sqlite の仕様と使用例
 
+`エラー情報 / error_info()` はエラーがなければ `[]`、あれば
+`["hajimu_sqlite", 種別, コード, 説明]` を返します。種別とコードはDBのエラー情報です。
+通常のAPIを次に呼び出す前に取得してください。`last_error()` と同様、照会だけではエラーは消えません。
+
 [READMEに戻る](../README.md)
 
 - CSV出力/export_csv(db, sql, params, path) はSELECTの結果をUTF-8 CSVに逐次保存し、ヘッダーを除く行数を返す。NULLは引用符なしの空欄。SQLiteのBLOBはhex()で変換する。このパッケージで開いているDB（ATTACHしたDBを含む）とそのジャーナルは出力先にできない。それ以外の既存ファイルは置換するため、出力先は専用のCSVファイルにする。表計算ソフトで数式として解釈されうる入力は事前に処理する。
@@ -39,3 +43,82 @@ DB["閉じる"](d)
 ```
 
 上記は正常系の最小例。実際のアプリでは各操作直後に DB["エラー"]() を確認し、エラー内容を保存してから取消・切断する。
+
+## 逐次取得 / Streaming reads (v0.4.0)
+
+`columns` は行を取得せずに列名を返します。重複も空結果の列名も保持します。
+`cursor` は負のハンドルを返し、`cursor_columns` は行を消費しません。
+どちらもページ取得と同じ単一 SELECT の制限に従います。SQL は信頼できるものだけを使ってください。
+
+```jp
+取り込む "hajimu_sqlite" として P
+var d = P["open"](":memory:")
+var sql = "SELECT CAST(? AS INTEGER) AS n UNION ALL SELECT 2 ORDER BY n"
+print(P["列名"](d, sql, [1]))
+var c = P["cursor"](d, sql, [1])
+if is_null(c):
+    throw P["last_error"]()
+end
+print(P["カーソル列名"](c))
+var rows = P["fetch"](c, 100)
+while is_null(rows) == 偽:
+    if len(rows) == 0:
+        break
+    end
+    print(rows)
+    rows = P["行取得"](c, 100)
+end
+if is_null(rows):
+    throw P["エラー"]()
+end
+if is_null(P["close_cursor"](c)):
+    throw P["last_error"]()
+end
+P["閉じる"](d)
+```
+
+`fetch` は1〜10000行ずつ、詳細実行と同じ型の二次元配列を返します。終端は空配列。
+終端でも明示的に閉じてください。件数不正なら再試行可能、読取中の失敗時は自動解放。
+接続ごとに1つだけで、開いている間は他の操作を拒否します。接続を閉じるとカーソルも無効になります。
+
+Use a single trusted SELECT and bound values. `columns` describes it without fetching rows.
+`fetch` returns up to 1–10000 typed rows per call, [] at EOF, null on failure.
+Close even at EOF before reusing the connection. Invalid counts are retryable;
+a read error or closing the connection invalidates the cursor. Row size is not bounded.
+
+## エラーと取引 / Errors and transactions
+
+`last_error`・`error_kind`・`error_code` は順不同で確認でき、次の通常操作で消えます。
+種別は argument（入力等）、handle、busy、transaction、constraint、permission、sql、
+io、cancelled など。コードは SQLite拡張コードの10進文字列（例：1555）。成功時・コードなしは空文字列。
+`in_transaction` が真のときだけ保存点を操作できます。名前は空でなく、二重引用符を含まない63バイト以内。
+保存点に戻した後も保存点は残ります。解放しても外側の取引は確定しません。
+一括実行は従来どおり既存の取引内では使えません。
+
+Read all diagnostics before any other operation, including rollback.
+`error_code` returns the extended SQLite code as decimal text or an empty string. For partial recovery use
+`begin` → `savepoint` → work → `rollback_to` on failure → `release_savepoint` → `commit`.
+If recovery fails, roll back the whole transaction. Names must be 1–63 bytes without double quotes.
+
+## 版管理と中断 / Versioned migrations and deadlines
+
+```jp
+取り込む "hajimu_sqlite" として P
+var db = P["open"](":memory:")
+P["実行時間制限"](db, 5000)
+print(P["移行版"](db))
+print(P["移行"](db, 1, ["CREATE TABLE books(id INTEGER PRIMARY KEY)"]))
+print(P["migrate"](db, 2, ["ALTER TABLE books ADD COLUMN title TEXT"]))
+P["close"](db)
+```
+
+- 未適用は0。1から連番で、1回につき1版分のSQL文字列配列を渡します。各要素は1文、パラメータ・結果列なし。成功時は現在版を返します。既存版を同一内容で再実行しても再適用しません。空白を含む内容の変更・欠番は `migration` エラー。過去版の指定はダウングレードではありません。
+- 取引外で実行します。`BEGIN IMMEDIATE` 後に版を照合し、履歴と変更を一緒に確定します。失敗は null で、その版を取り消します。SQLに取引制御、PRAGMA、ATTACH/DETACH、一時表作成、履歴表操作は含めないでください。
+- `main._hajimu_migrations` に version、script（各SQLをUTF-8バイト数とコロンで区切って連結）、applied_at（UTC）を保存します。user_version は変更しません。アプリ管理の信頼できるSQL専用です。秘密情報を埋め込まないでください。
+- `query_timeout(db, ms)` は接続ごとに0〜3600000ミリ秒（初期0＝無制限）。query系、ページ、CSV、一括実行、移行、カーソルの各fetchが対象。SQLiteの進捗コールバックで約500命令ごとに経過時間を確認します。中断は `cancelled` / `"9"`。書込中断後は `in_transaction` を再確認してください。ロック待ちには別途 `timeout` を設定します。バックアップやOSの入出力を強制終了するものではありません。
+
+Start at version 1 and pass one array of trusted, non-returning SQL statements per version.
+Each version commits atomically with its history. Replaying identical SQL returns the current
+version; edits and gaps fail. This is forward-only. Check for null before applying the next version.
+The query deadline is cooperative, per operation (per fetch for cursors), not a hard wall-clock
+limit. Zero disables it. The lock wait timeout is independent.

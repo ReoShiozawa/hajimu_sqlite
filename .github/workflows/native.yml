@@ -34,6 +34,7 @@ jobs:
             trap 'pg_ctl -D "$PGHOST/db" -m fast stop' EXIT
           fi
           python3 stress.py "$PKG" ./nihongo
+          python3 regression.py ./nihongo
       - if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
@@ -56,6 +57,7 @@ jobs:
           fi
           if [ "$PKG" = python ]; then export PYTHONHOME="$(cygpath -w /ucrt64)"; fi
           python stress.py "$PKG" runtime/hajimu.exe
+          python regression.py runtime/hajimu.exe
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ runner.os }}

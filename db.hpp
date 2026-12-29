@@ -1,11 +1,14 @@
 #pragma once
-#define PACKAGE_VERSION "0.3.2"
+#define PACKAGE_VERSION "0.4.0"
 #include "common.hpp"
 #include <cctype>
 #include <filesystem>
 #include "files.hpp"
 
 // 大量の結果をランタイムの二次元配列に変換せず、一行ずつUTF-8で出力する。
+static void checkIO(bool ok,const char* message){
+    if(!ok) fail("io",message);
+}
 class Csv {
     string target,temp;
     FILE* stream=nullptr;
@@ -14,12 +17,12 @@ public:
     explicit Csv(const string& path):target(path),
         temp((std::filesystem::u8path(path).parent_path()/".hajimu-csv-XXXXXX").u8string()){
         int fd=createTemp(temp);
-        check(fd>=0,"CSV一時ファイル作成失敗");
+        checkIO(fd>=0,"CSV一時ファイル作成失敗");
         stream=fdopen(fd,"wb");
         if(!stream){
             close(fd);
             removeTemp(temp);
-            throw runtime_error("CSVファイルを開けません");
+            fail("io","CSVファイルを開けません");
         }
     }
     Csv(const Csv&)=delete;
@@ -41,13 +44,13 @@ public:
     void endRow(){
         first=true;
         fputs("\r\n",stream);
-        if(ferror(stream)) throw runtime_error("CSV書き込み失敗");
+        if(ferror(stream)) fail("io","CSV書き込み失敗");
     }
     void finish(){
-        check(fflush(stream)==0 && syncTemp(fileno(stream))==0,"CSV同期失敗");
+        checkIO(fflush(stream)==0 && syncTemp(fileno(stream))==0,"CSV同期失敗");
         int rc=fclose(stream);
         stream=nullptr;
-        check(rc==0 && publishTemp(temp,target,true),"CSV置換失敗");
+        checkIO(rc==0 && publishTemp(temp,target,true),"CSV置換失敗");
         temp.clear();
     }
 };
@@ -78,9 +81,13 @@ static string hexOf(const void* data,size_t n){
     }
     return result;
 }
-static Value resultInfo(const vector<string>& columns,Value rows,double count){
-    auto names=hajimu_array(), result=hajimu_array();
+static Value columnNames(const vector<string>& columns){
+    auto names=hajimu_array();
     for(auto& name:columns) hajimu_array_push(&names,textValue(name));
+    return names;
+}
+static Value resultInfo(const vector<string>& columns,Value rows,double count){
+    auto names=columnNames(columns), result=hajimu_array();
     hajimu_array_push(&result,names);
     hajimu_array_push(&result,rows);
     hajimu_array_push(&result,hajimu_number(count));
@@ -90,7 +97,7 @@ static Value resultInfo(const vector<string>& columns,Value rows,double count){
 // 明示的なトランザクションを暗黙に確定・破棄しない。
 template<class DB> static Value transaction(DB db,const string& command){
     bool active=inTransaction(db);
-    check(command=="BEGIN"?!active:active,active?"既に開始済みです":"未開始です");
+    if(command=="BEGIN"?active:!active) fail("transaction",active?"既に開始済みです":"未開始です");
     control(db,command);
     return hajimu_bool(true);
 }
@@ -112,13 +119,14 @@ static Value batch(DB db,Args a,Execute execute){
         for(;i<n;i++) affected+=execute(at(a[2],i));
         transaction(db,"COMMIT");
     } catch(const exception& e){
+        auto kind=errorKind,code=errorCode;
         string reason=(i<n?to_string(i+1)+"行目: ":"確定時: ")+string(e.what());
         try {
             if(inTransaction(db)) control(db,"ROLLBACK");
         } catch(const exception& rollback){
             reason+=" / 取消失敗: "+string(rollback.what());
         }
-        throw runtime_error(reason);
+        fail(kind,reason,code);
     }
     return hajimu_number(affected);
 }
@@ -131,9 +139,76 @@ static string querySql(int argc,Args a){
     return "SELECT * FROM ("+selectOnly(a)+"\n) AS hj_page LIMIT "+to_string(limit)+" OFFSET "+to_string(offset);
 }
 
-#define DB_COMMAND(name,sql) static Value name(int,Args a){return transaction(dbs.get(a[0]).get(),sql);}
+// Cursor IDs are negative so a connection cannot accidentally be used as a cursor.
+struct Cursor {
+    int owner;
+    vector<string> names;
+    explicit Cursor(Value id):owner(integer(id)){}
+    virtual ~Cursor()=default;
+    virtual void finish(){}
+    virtual Value fetch(int count)=0;
+};
+static map<int,unique_ptr<Cursor>> cursors;
+static auto owned(const Value& id){
+    int key=integer(id);
+    return find_if(cursors.begin(),cursors.end(),[key](auto& item){return item.second->owner==key;});
+}
+static Value registerCursor(unique_ptr<Cursor> cursor){
+    static int next=0;
+    check(next>-2147483647,"カーソル上限");
+    cursors.emplace(--next,std::move(cursor));
+    return hajimu_number(next);
+}
+static auto lookup(const Value& id){
+    auto it=cursors.find(integer(id,-2147483647));
+    if(it==cursors.end()) fail("handle","無効なカーソルです");
+    return it;
+}
+static Value cursorColumns(int,Args a){return columnNames(lookup(a[0])->second->names);}
+static Value fetchRows(int,Args a){
+    auto it=lookup(a[0]);
+    int count=integer(a[1],1,10000);
+    try{return it->second->fetch(count);}
+    catch(...){cursors.erase(it);throw;}
+}
+static Value closeCursor(int,Args a){
+    auto it=lookup(a[0]);
+    auto cursor=std::move(it->second);
+    cursors.erase(it);
+    cursor->finish();
+    return hajimu_bool(true);
+}
+#define DB_CONNECTION \
+static auto ready(const Value& id){ \
+    auto db=dbs.get(id).get(); \
+    if(owned(id)!=cursors.end()) fail("busy","先にカーソルを閉じてください"); \
+    return db; \
+} \
+static Value closeDb(int,Args a){ \
+    auto it=owned(a[0]); \
+    auto closed=dbs.close(a[0]); \
+    if(it!=cursors.end()) cursors.erase(it); \
+    return closed; \
+}
+
+template<class DB> static Value savepoint(DB db,int op,string name){
+    if(!inTransaction(db)) fail("transaction","未開始です");
+    check(!name.empty() && name.size()<=63 && name.find('"')==string::npos,"保存点名が不正です");
+    const char* commands[]={"SAVEPOINT","ROLLBACK TO SAVEPOINT","RELEASE SAVEPOINT"};
+    control(db,string(commands[op])+" \""+name+"\"");
+    return hajimu_bool(true);
+}
+#define DB_COMMAND(name,sql) static Value name(int,Args a){return transaction(ready(a[0]),sql);}
+#define DB_POINTS \
+static Value activeTx(int,Args a){return hajimu_bool(inTransaction(ready(a[0])));} \
+template<int op> static Value point(int,Args a){return savepoint(ready(a[0]),op,str(a[1]));}
 #define DB_TRANSACTIONS DB_COMMAND(beginTx,"BEGIN") DB_COMMAND(commitTx,"COMMIT") DB_COMMAND(rollbackTx,"ROLLBACK")
 #define DB_API \
+    API("列名","columns",columns,3),API("カーソル","cursor",openCursor,3), \
+    API("カーソル列名","cursor_columns",cursorColumns,1),API("行取得","fetch",fetchRows,2), \
+    API("カーソルを閉じる","close_cursor",closeCursor,1),API("取引中","in_transaction",activeTx,1), \
+    API("保存点","savepoint",point<0>,2),API("保存点に戻す","rollback_to",point<1>,2), \
+    API("保存点解放","release_savepoint",point<2>,2), \
     API("CSV出力","export_csv",exportCsv,4), \
     API("開始","begin",beginTx,1),API("確定","commit",commitTx,1),API("取消","rollback",rollbackTx,1), \
     API("ページ取得","page",query<false>,5),API("詳細ページ","page_info",query<true>,5), \
