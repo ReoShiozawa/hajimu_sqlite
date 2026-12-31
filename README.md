@@ -98,3 +98,5 @@ make test HAJIMU=/path/to/nihongo
 [MIT License](LICENSE) © 2026 Reo Shiozawa。
 [第三者の権利表示と再配布条件](THIRD_PARTY_NOTICES.txt)も参照してください。
 
+
+[BLOBの領域読込・トランザクション内更新](docs/usage.md#blobを範囲指定で扱う)は、バイナリを小さなバイト配列として受け渡せます。

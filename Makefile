@@ -19,9 +19,11 @@ python_FLAGS = $(shell python3-config --embed --cflags --ldflags)
 PACKAGES := $(patsubst %/plugin.cpp,%,$(wildcard */plugin.cpp))
 .PHONY: all test
 all: $(addprefix hajimu_,$(addsuffix .hjp,$(PACKAGES)))
+hajimu_sqlite.hjp: sqlite/blob_region.hpp
 hajimu_%.hjp: %/plugin.cpp common.hpp $(wildcard db.hpp files.hpp) $(SDK)/hajimu_plugin.h $(SDK)/hajimu_abi.h
 	$(CXX) $(CXXFLAGS) -I$(SDK) -I. -fPIC -shared $< $($*_FLAGS) -o $@
 
 test: all
 	python3 regression.py "$(HAJIMU)"
 	python3 stress.py sqlite "$(HAJIMU)"
+	python3 tests/blob_region.py "$(HAJIMU)"
