@@ -1,6 +1,6 @@
 # hajimu_sqlite
 
-SQLite for Hajimu · [v0.4.0](https://github.com/ReoShiozawa/hajimu_sqlite/releases/tag/v0.4.0) · [API](#api) · [技術資料](docs/usage.md) · [変更履歴](CHANGELOG.md)
+SQLite for Hajimu · [v0.5.0](https://github.com/ReoShiozawa/hajimu_sqlite/releases/tag/v0.5.0) · [API](#api) · [技術資料](docs/usage.md) · [変更履歴](CHANGELOG.md)
 
 ファイルひとつでデータを保存できます。まずはメモリ上のデータベースで、値をSQLに直接埋め込まずに問い合わせてみます。
 
