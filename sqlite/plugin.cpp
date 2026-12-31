@@ -373,7 +373,10 @@ static Value migrate(int,Args a){
         throw;
     }
 }
-PLUGIN("hajimu_sqlite",API("実行時間制限","query_timeout",queryTimeout,2),
+#include "blob_region.hpp"
+PLUGIN("hajimu_sqlite",
+       API("BLOB領域読込","blob_read_range",blob_region::read,6),
+       API("BLOB領域更新","blob_patch_range",blob_region::patch,6),API("実行時間制限","query_timeout",queryTimeout,2),
        API("移行版","migration_version",migrationVersion,1),API("移行","migrate",migrate,3),
        API("バックアップ","backup",backupDb,2),
        API("開く","open",openDb<false>,1),API("読取専用","open_readonly",openDb<true>,1),

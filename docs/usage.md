@@ -122,3 +122,33 @@ Each version commits atomically with its history. Replaying identical SQL return
 version; edits and gaps fail. This is forward-only. Check for null before applying the next version.
 The query deadline is cooperative, per operation (per fetch for cursors), not a hard wall-clock
 limit. Zero disables it. The lock wait timeout is independent.
+
+### BLOBを範囲指定で扱う
+
+ファイルや形状のバイト列の一部だけが必要なとき、全体を16進文字列に変換せずに読めます。
+
+| 日本語 / English | 引数 | 戻り値 |
+|---|---|---|
+| BLOB領域読込 / blob_read_range | db, テーブル名, 列名, rowid, 開始位置, 長さ | [BLOB全体のバイト数, バイト配列] |
+| BLOB領域更新 / blob_patch_range | db, テーブル名, 列名, rowid, 開始位置, バイト配列 | 真。成功後にcommitが必要 |
+
+開始位置は0始まり。読込は0〜16384バイト、更新は1〜16384バイトです。範囲外は切り詰めずエラーになります。空の読込で全体長だけを調べられます。符号付き64ビットのrowidは10進文字列でも指定でき、数値では正確に表せない値（例："9223372036854775807"）にも対応します。対象はmainデータベースのrowidを持つ通常テーブルで、実際にBLOB型が入っている列です。
+
+```hajimu
+取り込む "hajimu_sqlite" として DB
+var db_id = DB["開く"]("parts.sqlite")
+DB["実行"](db_id,"CREATE TABLE IF NOT EXISTS parts(id INTEGER PRIMARY KEY,payload BLOB)",[])
+DB["実行"](db_id,"INSERT OR IGNORE INTO parts VALUES(1,zeroblob(8))",[])
+DB["開始"](db_id)
+var patch_ok = DB["BLOB領域更新"](db_id,"parts","payload",1,2,[0,128,255])
+if patch_ok == null:
+    表示(DB["エラー"]())
+    DB["rollback"](db_id)
+else:
+    DB["commit"](db_id)
+end
+表示(DB["BLOB領域読込"](db_id,"parts","payload",1,2,3))
+DB["close"](db_id)
+```
+
+更新は呼び出し側のトランザクション内でのみ実行し、長さを変えません。CHECK制約やUPDATEトリガーを迂回しないよう通常のUPDATEで対象セルを組み直すため、**更新対象のセル全体は16 MiB以下**です。読込はSQLiteの増分BLOB APIを使用し、同じ制限はありません。複数の読込を同じ時点の値に固定したいときもbegin/commitで囲んでください。競合の解消、リビジョンの比較、再試行は自動化しません。SQLite 3.26以降が必要です。
