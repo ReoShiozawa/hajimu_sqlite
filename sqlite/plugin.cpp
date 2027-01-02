@@ -374,7 +374,9 @@ static Value migrate(int,Args a){
     }
 }
 #include "blob_region.hpp"
+#include "read_snapshot.hpp"
 PLUGIN("hajimu_sqlite",
+       API("読取時点を固定","begin_read_snapshot",beginReadSnapshot,1),
        API("BLOB領域読込","blob_read_range",blob_region::read,6),
        API("BLOB領域更新","blob_patch_range",blob_region::patch,6),API("実行時間制限","query_timeout",queryTimeout,2),
        API("移行版","migration_version",migrationVersion,1),API("移行","migrate",migrate,3),
